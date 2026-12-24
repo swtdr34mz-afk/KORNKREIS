@@ -1,18 +1,23 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (D4WN COLLECTION) */
-/* The panel of the collection: one grid for all (FxLayout.h), the traced case and knobs as pictures (res/), the light
- * rings, the lettering and the display drawn live. PRO swaps the few knobs for all of them. */
+/* KORNKREIS's panel: a modelled ship's front (tools/design, res/), once for the few knobs and once for all of them (PRO).
+ * Its lamps and light guides are rendered as light of their own, which the plugin adds where something is lit. */
 #pragma once
-#include "FxCanvas.h"
+#include "Display.h"
 #include "FxLayout.h"
 #include "FxProcessor.h"
 #include "SwtdHelp.h"
+#include <map>
 
 struct FxPictures {                         /* decoded once, kept while the plugin is loaded (never in a static) */
-    juce::Image panel, tag;
-    std::vector<juce::Image> big, small;
+    juce::Image panel[2], light[2], knobs, tag;     /* [1]: PRO */
     fx::Fonts fonts;
     FxPictures();
+    const juce::Image &of(int which, bool pro);     /* 0 the panel, 1 its light; decoded when first needed */
+    const juce::Image &knob(int frame, int size);   /* one of the 96 positions, made smaller once */
+    static constexpr int FRAMES = 96;
+private:
+    std::map<int, std::vector<juce::Image>> sizes;
 };
 
 class FxEditor;
@@ -41,8 +46,8 @@ private:
     float u = 1, v = -1, startV = 0, lastY = 0;
     double shownUntil = 0;
     bool open = false, showValue = false;
-    juce::Image light;                      /* the ring's glow, made anew only when it changes */
-    int lightFor = -1;
+    juce::Image light;                      /* the well with its lit guides, made anew only when they change */
+    float lightFor = -1; int lightSize = 0;
 };
 
 class FxWindow : public juce::Component     /* the display behind the glass */
@@ -56,14 +61,13 @@ public:
     void mouseUp(const juce::MouseEvent &e) override { send(e, 2); }
     float lamp(int i) const { return pic->lamp(i); }
     bool tick(double now, bool force);
-    void render(float pixels);
 private:
     void send(const juce::MouseEvent &, int);
     juce::Path glass() const;
     FxEditor &ed;
     std::unique_ptr<FxDisplay> pic = fxMakeDisplay();
-    juce::Image frame;
-    std::vector<unsigned char> mask;
+    juce::Image frame, shown;               /* the picture, and as the graphics card likes it */
+    bool fresh = false;
     double last = 0;
 };
 
@@ -85,6 +89,10 @@ public:
     std::shared_ptr<FxPictures> pics;
     const fx::Layout grid;
     const juce::Colour accent;
+    juce::Image back;                       /* bg as the graphics card likes it */
+    juce::Image bg, glow;                   /* the panel and its light in this window's pixels (software) */
+    float bgScale = 1; bool bgPro = false;
+    void makePanel(float pixels);
     unsigned idle = 0;                      /* ticks without audio */
     double born = juce::Time::getMillisecondCounterHiRes() * 0.001;
 
@@ -108,7 +116,6 @@ private:
     Kofi kofi;
     swtd::Tips tips;
     swtd::ValueEntry values{this, tips};
-    juce::Image bg;
     std::unique_ptr<juce::AlertWindow> dialog;
     std::unique_ptr<juce::FileChooser> chooser;
     unsigned seen = 0;

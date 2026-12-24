@@ -3,3 +3,4 @@ build/
 build-tests/
 *.wav
 build-shot/
+__pycache__/

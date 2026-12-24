@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (D4WN COLLECTION) */
-/* The one grid of the collection (the same numbers as in the traced case: design/fx-series/minimal/grid.py). Units: the
+/* KORNKREIS's own copy: the wells of its panel are milled at these places (tools/design/front.py). The one grid of the collection (the same numbers as in the traced case: design/fx-series/minimal/grid.py). Units: the
  * panel is 15 x 8.2, the origin in its middle, y up. Name, window, rings, buttons and tag all end on the same margin. */
 #pragma once
 #include "FxCore.h"
@@ -33,13 +33,13 @@ struct Layout {
             const int n = (int)ks.size();
             if (s.big >= 0) { const float x = s.lay == Lay::L4 ? -bx : bx; out.push_back({s.big, x, by, BR, bl - by, 3.0f, true}); }
             /* a full row spreads over the whole width, its knobs a little smaller: air between the rings */
-            const float sr = n >= 8 ? 0.46f : n == 7 ? 0.50f : SR, e = M - ring(sr);
+            const float sr = n >= 8 ? (s.lay == Lay::L3 ? 0.44f : 0.46f) : n == 7 ? 0.50f : SR, e = M - ring(sr);
             for (int i = 0; i < n; i++) {
                 Knob k{ks[(size_t)i], 0, KY, sr, LY - KY, 2.4f, false};
                 if (s.lay == Lay::L3) {
                     if (n <= 4) { k.r = 0.74f; k.x = i < 2 ? -(M - ring(k.r)) : M - ring(k.r); k.y = i % 2 ? -1.25f : 1.55f; k.labelY = -1.34f; }
                     else {      /* eight: two columns on each side */
-                        const int col = i / 2; const float e3 = e, in = e3 - 1.85f;
+                        const int col = i / 2; const float e3 = e, in = e3 - 1.60f;
                         k.x = col == 0 ? -e3 : col == 1 ? -in : col == 2 ? in : e3; k.y = i % 2 ? -1.25f : 1.55f; k.labelY = LY - KY; k.labelW = 1.75f;
                     }
                 } else if (s.lay == Lay::L5) {

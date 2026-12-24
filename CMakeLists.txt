@@ -71,15 +71,15 @@ juce_add_plugin(Plugin
     BLUETOOTH_PERMISSION_ENABLED TRUE
     BLUETOOTH_PERMISSION_TEXT "${FX_FILE} uses Bluetooth to connect Bluetooth MIDI keyboards and controllers.")
 
-file(GLOB FX_PICTURES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/big*.png" "${CMAKE_CURRENT_SOURCE_DIR}/res/small*.png")
 juce_add_binary_data(FxData SOURCES
-    fonts/ChakraPetch-Medium.ttf fonts/ChakraPetch-SemiBold.ttf fonts/ChakraPetch-Bold.ttf
-    res/panel.jpg res/tag.png ${FX_PICTURES})
+    fonts/ChakraPetch-Medium.ttf fonts/ChakraPetch-SemiBold.ttf fonts/ChakraPetch-Bold.ttf res/tag.png
+    res/panel_easy.jpg res/panel_pro.jpg res/light_easy.jpg res/light_pro.jpg res/knobs.jpg res/knobs_alpha.png
+    res/night.jpg res/beam.jpg res/glow.jpg res/farm.jpg res/cone.jpg res/glass.jpg res/ship.png res/shipglow.jpg res/cow.png)
 
-set(FX_SOURCES fx/FxProcessor.cpp fx/FxEditor.cpp plugin/Plugin.cpp plugin/Display.cpp)
+set(FX_SOURCES fx/FxProcessor.cpp ui/FxEditor.cpp ui/Display.cpp plugin/Plugin.cpp)
 set(FX_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_REPORT_APP_USAGE=0)
 target_sources(Plugin PRIVATE ${FX_SOURCES})
-target_include_directories(Plugin PRIVATE fx plugin)
+target_include_directories(Plugin PRIVATE ui fx plugin)
 target_compile_definitions(Plugin PUBLIC ${FX_DEFS})
 target_link_libraries(Plugin
     PRIVATE FxData juce::juce_audio_utils
@@ -90,7 +90,7 @@ option(FX_SNAPSHOT "build FxShot" OFF)
 if(FX_SNAPSHOT)
     juce_add_console_app(FxShot PRODUCT_NAME "FxShot")
     target_sources(FxShot PRIVATE tools/snapshot.cpp ${FX_SOURCES})
-    target_include_directories(FxShot PRIVATE fx plugin)
+    target_include_directories(FxShot PRIVATE ui fx plugin)
     target_compile_definitions(FxShot PRIVATE ${FX_DEFS} JUCE_STANDALONE_APPLICATION=1 JucePlugin_Build_Standalone=0)
     target_link_libraries(FxShot PRIVATE FxData juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()
