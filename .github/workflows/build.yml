@@ -79,10 +79,10 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq $LINUX_DEPS xvfb ninja-build
           cmake -G Ninja -B build-shot -DCMAKE_BUILD_TYPE=Release -DFX_SNAPSHOT=ON && cmake --build build-shot --target FxShot
-          for i in 0 1; do xvfb-run -a build-shot/FxShot_artefacts/Release/FxShot panel$i.png 1 1 $i; done
+          for i in 0 1; do FX_SECONDS=5 xvfb-run -a build-shot/FxShot_artefacts/Release/FxShot panel$i.png 1.2 1 $i; done
       - uses: actions/upload-artifact@v4
         with:
-          name: panel
+          name: KORNKREIS-panel     # (the homepage takes its card picture from here: tools/cards.py there)
           path: panel*.png
 
   build:
