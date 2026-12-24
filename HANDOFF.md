@@ -15,7 +15,6 @@ video: a simple granulator that fits behind the synths. The processor and tools 
 
 ## Open
 - Not tried by hand in a real DAW or on the Mac.
-- `fx/` is ahead of KLEBSTOFF's master by two fixes the other twenty effects need too: `Engine::tail()` (they report 0 s; matters for any that ring on) and
-  the held MIDI keys as a fixed list (`Keys` in FxProcessor.h: juce::Array gives memory back in the audio thread). The gesture of a wheel's move that was
-  still open when PRO was pressed (`~FxKnob`) and a state loaded with another PRO setting (`built`) are in `ui/` here, in `fx/FxEditor` there.
+- `fx/` (tail, `Keys`) is the same as KLEBSTOFF's since 24.12.2026, except that the master's `Engine::tail()` is 1 s by default. Its new test (it rings on no
+  longer than the host is told) is in the twenty others' tests/engine_tests.cpp.
 - D4WN's insert list. The oak on the right is a little blocky close up.
