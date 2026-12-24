@@ -1,0 +1,5 @@
+b/
+build/
+build-tests/
+*.wav
+build-shot/
