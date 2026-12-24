@@ -14,6 +14,15 @@ const juce::Colour INK(0xffd9d8d2), DIM(0xff9b9b97), GREY(0xff9ea3a8);
 constexpr float CAP_H = 0.235f;                                                         /* letter height, units */
 constexpr float SWEEP = 0.75f * fx::PI;                                                /* the knob: -135 .. +135 degrees */
 
+/* a finished picture as the window likes it: Windows draws in software (SwtdPicture.h), the others with their own kind */
+juce::Image asDrawn(const juce::Image &im)
+{
+#if JUCE_WINDOWS
+    return swtd::soft(im);
+#else
+    return juce::NativeImageType().convert(im);
+#endif
+}
 juce::Image softImage(int w, int h) { return juce::Image(juce::Image::ARGB, juce::jmax(1, w), juce::jmax(1, h), true, juce::SoftwareImageType()); }
 void textAt(juce::Graphics &g, const juce::Font &f, const juce::String &t, float cx, float cy, float maxW, juce::Colour c)
 {
@@ -77,7 +86,7 @@ const juce::Image &FxPictures::knob(int f, int size)
     if (sizes.size() > 6) sizes.clear();            /* (a window being pulled: the old sizes are of no use) */
     auto &v = sizes[size]; if (v.empty()) v.resize(FRAMES);
     auto &im = v[(size_t)f]; const int q = knobs.getWidth() / 12;
-    if (im.isNull()) im = juce::NativeImageType().convert(fx::fit(knobs.getClippedImage({f % 12 * q, f / 12 * q, q, q}).createCopy(), size, size));
+    if (im.isNull()) im = asDrawn(fx::fit(knobs.getClippedImage({f % 12 * q, f / 12 * q, q, q}).createCopy(), size, size));
     return im;
 }
 /* light added to what is there, as light adds: squared, summed, and the root of it */
@@ -107,7 +116,7 @@ void FxKnob::paint(juce::Graphics &g)
     constexpr int n = 25;
     const bool both = spec.min < 0 && std::abs(spec.min + spec.max) < 0.01f;
     const float reach = fx::Layout::ring(R) + 0.26f; const int s = juce::roundToInt(2 * reach * u * px);
-    if (x != lightFor || s != lightSize) {
+    if (!light.isValid() || (!ed.pulled() && (x != lightFor || s != lightSize))) {
         lightFor = x; lightSize = s; float on[n];
         for (int i = 0; i < n; i++) { const float t = (float)i / (n - 1), at = x * (n - 1) - (float)i; on[i] = both ? (i == n / 2 ? 1.0f : x >= 0.5f ? (t > 0.5f ? juce::jlimit(0.0f, 1.0f, at + 1) : 0.0f) : (t < 0.5f ? juce::jlimit(0.0f, 1.0f, 1 - at) : 0.0f)) : i == 0 ? 1.0f : juce::jlimit(0.0f, 1.0f, at + 1); on[i] *= on[i] * on[i]; }
         auto im = softImage(s, s);
@@ -125,13 +134,14 @@ void FxKnob::paint(juce::Graphics &g)
                 juce::PixelARGB o; o.setARGB(255, lit(p.getRed(), e.getRed(), k), lit(p.getGreen(), e.getGreen(), k), lit(p.getBlue(), e.getBlue(), k)); o.multiplyAlpha(al); *(juce::PixelARGB *)d.getPixelPointer(q, y) = o;
             }
         }
-        light = juce::NativeImageType().convert(im);
+        light = asDrawn(im);
     }
     { const auto o = ((getPosition().toFloat() + c) * px - juce::Point<float>((float)s, (float)s) * 0.5f); const juce::Point<float> at((float)juce::roundToInt(o.x) / px - (float)getX(), (float)juce::roundToInt(o.y) / px - (float)getY()); g.drawImage(light, juce::Rectangle<float>((float)s / px, (float)s / px).withPosition(at)); }
     /* the knob itself, modelled and lit in 96 positions */
     const float side = 2.2f / 0.74f * R * u; const int f = juce::jlimit(0, FxPictures::FRAMES - 1, juce::roundToInt(x * (FxPictures::FRAMES - 1)));
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    g.drawImage(ed.pics->knob(f, juce::roundToInt(side * px)), juce::Rectangle<float>(side, side).withCentre(c));
+    const int want = juce::roundToInt(side * px); if (!ed.pulled() || knobSize == 0) knobSize = want;
+    g.drawImage(ed.pics->knob(f, knobSize), juce::Rectangle<float>(side, side).withCentre(c));
     /* the name, printed; its value while it is in the hand */
     const auto font = fx::Fonts::of(ed.pics->fonts.bold, CAP_H * u); const auto t = showValue ? prm->getCurrentValueAsText() : label;
     textAt(g, font, t, c.x, c.y - labelY * u - 0.8f, (float)getWidth(), juce::Colours::black.withAlpha(0.75f));
@@ -232,11 +242,12 @@ bool FxWindow::tick(double now, bool force)
 }
 void FxWindow::paint(juce::Graphics &g)
 {
-    const int s = juce::jlimit(64, 860, juce::roundToInt((float)getHeight() * pixelScale(g)));
+    int s = juce::jlimit(64, 860, juce::roundToInt((float)getHeight() * pixelScale(g)));
+    if (ed.pulled() && frame.isValid()) s = frame.getWidth();
     if (!fresh || frame.getWidth() != s) {
         if (frame.getWidth() != s) frame = softImage(s, s);
         pic->render(frame); fresh = true;
-        shown = juce::NativeImageType().convert(frame);
+        shown = asDrawn(frame);
     }
     g.setImageResamplingQuality(juce::Graphics::mediumResamplingQuality);
     g.setFillType(juce::FillType(shown, juce::AffineTransform::scale((float)getWidth() / (float)s, (float)getHeight() / (float)s)));
@@ -290,7 +301,7 @@ struct FxEditor::Bulbs : juce::Component {
     {
         const float px = pixelScale(g), u = (float)ed.getWidth() / 15.0f; ed.makePanel(px);
         const auto c = (getPosition().toFloat() + getLocalBounds().toFloat().getCentre()) * px; const int s = juce::roundToInt(SIDE * u * px), ox = juce::roundToInt(c.x) - s / 2, oy = juce::roundToInt(c.y) - s / 2;
-        if (!fresh || shown.getWidth() != s) {
+        if (!shown.isValid() || (!ed.pulled() && (!fresh || shown.getWidth() != s))) {
             auto im = softImage(s, s);
             {
                 const juce::Image::BitmapData base(ed.bg, juce::Image::BitmapData::readOnly), li(ed.glow, juce::Image::BitmapData::readOnly); juce::Image::BitmapData d(im, juce::Image::BitmapData::writeOnly);
@@ -301,7 +312,7 @@ struct FxEditor::Bulbs : juce::Component {
                 }
                 for (auto &q : dots) { const float on = v[q.i] + q.f * (v[(q.i + 1) % N] - v[q.i]), k = q.k * on * std::sqrt(on); if (k < 0.004f) continue; const auto &p = *(const juce::PixelARGB *)base.getPixelPointer(q.x + ox, q.y + oy), &e = *(const juce::PixelARGB *)li.getPixelPointer(q.x + ox, q.y + oy); ((juce::PixelARGB *)d.getPixelPointer(q.x, q.y))->setARGB(255, lit(p.getRed(), e.getRed(), k), lit(p.getGreen(), e.getGreen(), k), lit(p.getBlue(), e.getBlue(), k)); }
             }
-            shown = juce::NativeImageType().convert(im); fresh = true;
+            shown = asDrawn(im); fresh = true;
         }
         g.drawImage(shown, juce::Rectangle<float>((float)s / px, (float)s / px).withPosition((float)ox / px - (float)getX(), (float)oy / px - (float)getY()));
     }
@@ -445,6 +456,7 @@ void FxEditor::refresh()
 void FxEditor::timerCallback()
 {
     if (!isShowing()) return;
+    if (blurred && !pulled()) { blurred = false; repaint(); }
     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
     const unsigned b = proc.blocks;
     idle = b == seen ? idle + 1 : 0;
@@ -464,6 +476,7 @@ void FxEditor::setScaleFactor(float s) { AudioProcessorEditor::setScaleFactor(s)
 void FxEditor::resized()
 {
     if (!pro) return;
+    sizedAt = juce::Time::getMillisecondCounter(); blurred = true;
     const float u = (float)getWidth() / 15.0f;
     const auto at = [u](float x, float y, float w, float h) { return juce::Rectangle<float>(w * u, h * u).withCentre({(x + 7.5f) * u, (4.1f - y) * u}); };
     const auto &w = grid.win;
@@ -486,6 +499,7 @@ void FxEditor::makePanel(float px)
 {
     const int w = juce::jmax(1, juce::roundToInt((float)getWidth() * px)), h = juce::jmax(1, juce::roundToInt((float)getHeight() * px));
     if (bg.getWidth() == w && bg.getHeight() == h && bgPro == proc.uiPro) return;
+    if (pulled() && bgPro == proc.uiPro) { blurred = true; return; }
     bgPro = proc.uiPro; bgScale = px;
     bg = fx::fit(pics->of(0, bgPro), w, h); glow = fx::fit(pics->of(1, bgPro), w, h);
     juce::Graphics b(bg);
@@ -494,7 +508,7 @@ void FxEditor::makePanel(float px)
     b.setOpacity(0.62f); b.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     b.drawImage(pics->tag, juce::Rectangle<float>((fx::Layout::M + 7.5f) * u - tw, (4.1f - fx::Layout::TY) * u - th * 0.5f, tw, th));
     if (bulbs) bulbs->fresh = false;
-    back = juce::NativeImageType().convert(bg);
+    back = asDrawn(bg);
 }
 void FxEditor::paint(juce::Graphics &g)
 {

@@ -4,6 +4,7 @@
  * from where TIME and SCATTER say, some of them an octave up or down (BEAM: octaves only, so it always fits the chord).
  * BLOOM feeds the cloud back into the memory and into a soft room; ABDUCT holds the memory while the input plays on. */
 #include <cstdint>
+#include <limits>
 #include "FxCore.h"
 using namespace fx;
 
@@ -57,11 +58,11 @@ struct Room {
         sr = r; const float ms[] = {31.3f, 37.9f, 41.7f, 47.1f, 53.9f, 59.3f, 67.1f, 73.7f}, am[] = {5.3f, 9.1f, 14.7f, 6.1f, 8.3f, 15.9f};
         for (int i = 0; i < 8; i++) { len[i] = ms[i] * 0.001f * (float)sr; d[i].b.assign((size_t)(len[i] + 0.002 * sr) + 8, 0.0f); }
         for (int i = 0; i < 6; i++) a[i].b.assign((size_t)(am[i] * 0.001 * sr) + 1, 0.0f);
-        dTurn = (float)(6.2831853 * 0.23 / sr); kLp = 1 - (float)std::exp(-6.2831853 * 4200 / sr); reset();
+        dTurn = (float)(6.2831853 * 0.23 / sr); kLp = 1 - (float)std::exp(-6.2831853 * 4200 / sr); kG = 1 - (float)std::exp(-1 / (0.05 * sr)); reset();
     }
-    void reset() { for (auto &l : d) { std::fill(l.b.begin(), l.b.end(), 0.0f); l.at = 0; l.lp = 0; } for (auto &l : a) { std::fill(l.b.begin(), l.b.end(), 0.0f); l.at = 0; } }
+    void reset() { fresh = true; for (auto &l : d) { std::fill(l.b.begin(), l.b.end(), 0.0f); l.at = 0; l.lp = 0; } for (auto &l : a) { std::fill(l.b.begin(), l.b.end(), 0.0f); l.at = 0; } }
     float ap(Line &l, float x) { const float z = l.b[l.at], y = z - 0.62f * x; l.b[l.at] = x + 0.62f * y; if (++l.at >= l.b.size()) l.at = 0; return y; }
-    void set(float t60) { for (int i = 0; i < 8; i++) g[i] = std::pow(10.0f, -3 * len[i] / ((float)sr * t60)); }
+    void set(float t60) { for (int i = 0; i < 8; i++) to[i] = std::pow(10.0f, -3 * len[i] / ((float)sr * t60)); if (fresh) std::copy(to, to + 8, g); fresh = false; }
     void operator()(float &L, float &R)
     {
         float l = L, r = R; for (int i = 0; i < 3; i++) { l = ap(a[i], l); r = ap(a[i + 3], r); }
@@ -72,12 +73,12 @@ struct Room {
             auto &q = d[i]; const float m = (i & 1 ? sn : cs) * (i & 2 ? 1.0f : -1.0f) * (i & 4 ? 0.7f : 1.0f);
             float p = (float)q.at - len[i] - wob * m; const float n = (float)q.b.size(); if (p < 0) p += n;
             size_t k = (size_t)p; const float f = p - (float)k; if (k >= q.b.size()) k = 0; const size_t k1 = k + 1 >= q.b.size() ? 0 : k + 1;
-            const float v = q.b[k] + f * (q.b[k1] - q.b[k]); q.lp += kLp * (v - q.lp); y[i] = q.lp * g[i]; sum += y[i];
+            const float v = q.b[k] + f * (q.b[k1] - q.b[k]); q.lp += kLp * (v - q.lp); g[i] += kG * (to[i] - g[i]); y[i] = q.lp * g[i]; sum += y[i];
         }
         for (int i = 0; i < 8; i++) { auto &q = d[i]; q.b[q.at] = y[i] - 0.25f * sum + (i & 1 ? r : l) * 0.35f; if (++q.at >= q.b.size()) q.at = 0; }
         L = y[0] - y[2] + y[4] - y[6]; R = y[1] - y[3] + y[5] - y[7];
     }
-    float g[8] = {};
+    float g[8] = {}, to[8] = {}, kG = 0.001f; bool fresh = true;        /* (the length of the tail glides: a thrown BLOOM must not click) */
 };
 
 struct Cloud : Engine {
@@ -89,10 +90,12 @@ struct Cloud : Engine {
     std::vector<float> env; float envNow = 0; int hop = 1024;  /* how loud the memory is, every hop samples */
     double sr = 48000, next = 0; float fbL = 0, fbR = 0, lim = 1, kDown = 0, kUp = 0; bool caught = false;
     Biquad half[2][3], hpF[2], lpF[2], hpW[2]; Room room; Turn frz; Smooth sBloom, sMix;
+    int64_t quiet = 0; bool resting = true;                    /* nothing has come in and nothing is left: no work until the next sound */
     uint32_t seed = 1, count = 0; double drift = 0;
     float rnd() { seed = seed * 1664525u + 1013904223u; return (float)(seed >> 8) * (1.0f / 16777216.0f); }
     float bi() { return 2 * rnd() - 1; }
 
+    double tail() const override { return m[2].load() > 0.5f ? std::numeric_limits<double>::infinity() : 12.0; }
     void prepare(double r, int) override
     {
         sr = r; size_t n = 1; while ((double)n < 7.5 * sr) n <<= 1;
@@ -112,7 +115,7 @@ struct Cloud : Engine {
         born = w; held = w; run = 0; caught = false; frz.t = 0; envNow = 0;     /* (the old memory is not read any more: nothing to wipe) */
         for (auto &h : half) for (auto &f : h) f.reset();
         for (int c = 0; c < 2; c++) { hpF[c].reset(); lpF[c].reset(); hpW[c].reset(); }
-        room.reset(); fbL = fbR = 0; lim = 1; next = 0; seed = 7; drift = 0; sBloom.first = sMix.first = true;
+        room.reset(); quiet = 0; resting = true; fbL = fbR = 0; lim = 1; next = 0; seed = 7; drift = 0; sBloom.first = sMix.first = true;
     }
     static float soft(float x) { const float a = std::fabs(x); return a <= 0.8f ? x : std::copysign(0.8f + 0.15f * std::tanh((a - 0.8f) / 0.15f), x); }
     float loud(int64_t at) const { return env[(size_t)((at & mask) / hop)]; }
@@ -158,6 +161,11 @@ struct Cloud : Engine {
     void process(float *L, float *R, int n, const float *p, const Host &) override
     {
         const bool want = p[ABDUCT] > 0.5f; float pkIn = 0, pkWet = 0;
+        if (resting) {
+            bool still = true; for (int i = 0; i < n && still; i++) still = std::fabs(L[i]) < 1e-7f && std::fabs(R[i]) < 1e-7f;
+            if (still) { m[0] = 0; m[1] = 0; m[2] = want ? 1.0f : 0.0f; return; }
+            const uint32_t c = count; reset(); count = c; resting = false;
+        }
         room.set(1.0f + 5.5f * p[BLOOM]);
         for (int i = 0; i < n; i++) {
             const float x0 = L[i], x1 = R[i], bl = sBloom(p[BLOOM]), mx = sMix(p[MIX]);
@@ -197,6 +205,7 @@ struct Cloud : Engine {
             const float dr = std::cos(mx * PI / 2), we = mx <= 0.0001f ? 0 : std::sin(mx * PI / 2);
             L[i] = (mx <= 0.0001f ? 1 : dr) * x0 + we * l; R[i] = (mx <= 0.0001f ? 1 : dr) * x1 + we * r;
         }
+        quiet = pkIn < 1e-6f && pkWet < 1e-6f ? quiet + n : 0; if ((double)quiet > 6 * sr) resting = true;      /* (longer than TIME, SCATTER and a grain together) */
         m[0] = pkWet; m[1] = pkIn; m[2] = want ? 1.0f : 0.0f;
     }
 };

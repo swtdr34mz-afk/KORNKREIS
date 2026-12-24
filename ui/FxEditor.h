@@ -7,6 +7,7 @@
 #include "FxLayout.h"
 #include "FxProcessor.h"
 #include "SwtdHelp.h"
+#include "SwtdPicture.h"
 #include <map>
 
 struct FxPictures {                         /* decoded once, kept while the plugin is loaded (never in a static) */
@@ -47,7 +48,7 @@ private:
     double shownUntil = 0;
     bool open = false, showValue = false;
     juce::Image light;                      /* the well with its lit guides, made anew only when they change */
-    float lightFor = -1; int lightSize = 0;
+    float lightFor = -1; int lightSize = 0, knobSize = 0;
 };
 
 class FxWindow : public juce::Component     /* the display behind the glass */
@@ -93,6 +94,8 @@ public:
     juce::Image bg, glow;                   /* the panel and its light in this window's pixels (software) */
     float bgScale = 1; bool bgPro = false;
     void makePanel(float pixels);
+    bool pulled() const { return back.isValid() && juce::Time::getMillisecondCounter() - sizedAt < 180; }   /* the corner is being dragged: what there is gets stretched, sharp once it rests */
+    juce::uint32 sizedAt = 0; bool blurred = false;
     unsigned idle = 0;                      /* ticks without audio */
     double born = juce::Time::getMillisecondCounterHiRes() * 0.001;
 
@@ -116,6 +119,7 @@ private:
     Kofi kofi;
     swtd::Tips tips;
     swtd::ValueEntry values{this, tips};
+    swtd::SoftWindow softWindow{*this};     /* Windows: drawn in software (SwtdPicture.h), as in the instruments */
     std::unique_ptr<juce::AlertWindow> dialog;
     std::unique_ptr<juce::FileChooser> chooser;
     unsigned seen = 0;

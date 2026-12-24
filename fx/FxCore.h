@@ -136,6 +136,7 @@ public:
     virtual void prepare(double sampleRate, int maxBlock) = 0;
     virtual void reset() = 0;
     virtual int latency() const { return 0; }
+    virtual double tail() const { return 0; }           /* seconds it goes on after the input (infinite while it holds something): hosts switch an effect off after that */
     /* p: every parameter in its own unit, constant over the block (the engine smooths) */
     virtual void process(float *L, float *R, int n, const float *p, const Host &h) = 0;
     /* the emergency ceiling: only a limiter that keeps its own word may ask for another one */

@@ -22,7 +22,7 @@ public:
     const juce::String getName() const override { return spec.file; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return engine->tail(); }
 
     int getNumPrograms() override { return programCount(); }
     int programCount() const { return (int)spec.presets.size() + (int)user.size(); }

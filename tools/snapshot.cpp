@@ -33,10 +33,36 @@ static int switching(int program)
     const bool ok = e < juce::jmax(-52.0, q + 4); std::printf("%sswitching: %.0f dB (the effect alone %.0f)\n", ok ? "" : "FAIL ", e, q);
     return ok ? 0 : 1;
 }
+/* what GRAIN PIANO's own test asks of its window and its file handling, asked here */
+static int likeThePiano()
+{
+    int bad = 0; const auto check = [&](bool ok, const juce::String &what) { if (!ok) bad++; std::printf("%s%s\n", ok ? "ok   " : "FAIL ", what.toRawUTF8()); };
+    juce::AudioBuffer<float> b(2, 512); juce::MidiBuffer none; double t = 0;
+    const auto feed = [&](FxProcessor &p, int blocks, float level) { float pk = 0; for (int k = 0; k < blocks; k++) { for (int i = 0; i < 512; i++, t += 1 / 48000.0) for (int c = 0; c < 2; c++) b.setSample(c, i, level * (float)(std::sin(1382.3 * t) + 0.6 * std::sin(2073.5 * t + c))); juce::MidiBuffer m; p.processBlock(b, m); pk = juce::jmax(pk, b.getMagnitude(0, 512)); } return pk; };
+    const auto start = [](FxProcessor &p) { p.setPlayConfigDetails(2, 2, 48000, 512); p.prepareToPlay(48000, 512); };
+    {   FxProcessor p; start(p); juce::String lost;      /* a fresh plugin stands on INIT */
+        for (size_t i = 0; i < p.spec.params.size(); i++) if (std::abs(p.param((int)i)->convertFrom0to1(p.param((int)i)->getValue()) - p.spec.params[i].def) > 1e-3f * (p.spec.params[i].max - p.spec.params[i].min)) lost << p.spec.params[i].id << " ";
+        check(lost.isEmpty() && p.getCurrentProgram() == 0 && p.getProgramName(0) == "INIT", "a new one starts on INIT " + lost); check((int)p.spec.presets.size() == 4, "INIT and three SIGNATURE sounds"); }
+    {   FxProcessor p; start(p); juce::String lost;      /* MIDI learn on every knob */
+        for (size_t i = 0; i < p.spec.params.size(); i++) { auto *q = p.param((int)i); p.midiLearn.learn(q->getParameterIndex()); const float want = q->getValue() > 0.5f ? 0.0f : 1.0f; juce::MidiBuffer m; m.addEvent(juce::MidiMessage::controllerEvent(1, 21, (int)(want * 127)), 0); p.processBlock(b, m); juce::Thread::sleep(60); juce::Timer::callPendingTimersSynchronously(); if (std::abs(q->getValue() - want) > 0.02f) lost << q->getName(40) << " "; p.midiLearn.forget(q->getParameterIndex()); }
+        check(lost.isEmpty(), "MIDI Learn on every knob " + lost); }
+    {   FxProcessor p; start(p); p.param(0)->setValueNotifyingHost(0.83f); p.param(4)->setValueNotifyingHost(0.2f); const bool w = p.writePreset("KK TEST"); FxProcessor q; start(q); int at = -1; for (int i = 0; i < q.programCount(); i++) if (q.getProgramName(i) == "KK TEST") at = i;
+        if (at >= 0) q.setCurrentProgram(at); check(w && at >= 4 && std::abs(q.param(0)->getValue() - 0.83f) < 0.002f && std::abs(q.param(4)->getValue() - 0.2f) < 0.002f, "an own preset is written and read again"); FxProcessor::presetFolder().getChildFile("KK TEST.d4fx").deleteFile(); }
+    {   FxProcessor p; start(p); bool ok = true; for (int i = 0; i < 4; i++) { p.setCurrentProgram(i); for (int k = 0; k < 60; k++) { b.clear(); juce::MidiBuffer m; p.processBlock(b, m); ok = ok && b.getMagnitude(0, 512) < 1e-6f; } } check(ok, "no program sounds by itself");
+        check(p.getTailLengthSeconds() > 5, "the host is told how long it rings on"); feed(p, 200, 0.2f); p.param(6)->setValueNotifyingHost(1); feed(p, 20, 0.2f); check(std::isinf(p.getTailLengthSeconds()), "ABDUCT: the host may not switch it off"); check(feed(p, 4000, 0) > 0.01f, "ABDUCT holds for 40 seconds of silence"); }
+    {   FxProcessor p; start(p); feed(p, 100, 0.2f);        /* opened, pulled and closed again and again while it plays */
+        for (int r = 0; r < 6; r++) { std::unique_ptr<juce::AudioProcessorEditor> ed(p.createEditor()); ed->setVisible(true); auto *e = dynamic_cast<FxEditor *>(ed.get()); const auto t0 = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 20; k++) { ed->setSize(700 + 20 * k, (700 + 20 * k) * FxEditor::H / FxEditor::W); feed(p, 1, 0.2f); e->refresh(); ed->createComponentSnapshot(ed->getLocalBounds()); if (k == 10) e->setPro(r % 2 == 0); } if (r == 5) { const double ms = (juce::Time::getMillisecondCounterHiRes() - t0) / 20; std::printf("     a step while the corner is dragged: %.1f ms\n", ms); check(ms < 60, "dragging the corner stays light"); } }
+        const auto size = p.uiScale.load(); juce::MemoryBlock st; p.getStateInformation(st); FxProcessor q; q.setStateInformation(st.getData(), (int)st.getSize()); std::unique_ptr<juce::AudioProcessorEditor> ed(q.createEditor()); check(std::abs((float)ed->getWidth() / FxEditor::W - size) < 0.02f, "the window's size comes back with the project"); }
+    {   FxProcessor p; start(p); feed(p, 200, 0.3f); std::unique_ptr<juce::AudioProcessorEditor> ed(p.createEditor()); ed->setVisible(true); ed->setSize(FxEditor::W, FxEditor::H); auto *e = dynamic_cast<FxEditor *>(ed.get()); for (int k = 0; k < 60; k++) { feed(p, 4, 0.3f); e->refresh(); juce::Thread::sleep(40); }
+        const auto click = [&](float x, float y, bool right) { const juce::Point<float> at(550 + (x - 50) * 4.136f, 300.7f + (y - 50) * 4.136f); auto *c = ed->getComponentAt(at.toInt()); const auto l = at - c->getPosition().toFloat(); const juce::MouseEvent m(juce::Desktop::getInstance().getMainMouseSource(), l, right ? juce::ModifierKeys::rightButtonModifier : juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, c, c, juce::Time(), l, juce::Time(), 1, false); c->mouseDown(m); c->mouseUp(m); };
+        click(77, 59.4f, false); check(p.param(6)->getValue() > 0.5f, "a click on the cow: ABDUCT"); for (int k = 0; k < 10; k++) { feed(p, 4, 0.3f); e->refresh(); juce::Thread::sleep(40); } click(50, 17.5f, false); check(p.param(6)->getValue() < 0.5f, "a click on the ship lets her go"); for (int k = 0; k < 50; k++) { feed(p, 4, 0.3f); e->refresh(); juce::Thread::sleep(40); } click(20, 85, false); check(p.param(6)->getValue() < 0.5f, "a click beside them does nothing"); }
+    return bad;
+}
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     int bad = 0;
+    bad += likeThePiano();
     for (int k = 0; k < 4; k++) bad += switching(k);
     bad += resting();
     FxProcessor p;

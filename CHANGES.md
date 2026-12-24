@@ -8,3 +8,4 @@
 - ABDUCT holds the last moment while you play on top of it
 - A ship's front in titanium with a porthole: a corn field at night, a UFO and a cow, all modelled; every spark you see is one grain
 - Three SIGNATURE sounds to learn from: FIRST CONTACT, MOTHERSHIP, MISSING TIME
+- It rests when nothing plays, and tells the DAW how long it rings on, so ABDUCT is never cut off
