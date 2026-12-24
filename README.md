@@ -2,7 +2,7 @@
 
 A granular cloud for synths, keys, guitars, voices and drums. SIZE and BEAM do most of it, ABDUCT holds a chord in the air. A UFO does the work, a cow pays for it.
 
-Works well behind any synth: no menus, eight controls.
+Works well behind any synth: eight controls, no hidden pages.
 
 - Windows: VST3 - copy it to `C:\Program Files\Common Files\VST3`
 - Mac: VST3, AU, Standalone - open the installer (.pkg)

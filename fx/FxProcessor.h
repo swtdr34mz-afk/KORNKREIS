@@ -64,7 +64,11 @@ private:
     fx::Delay dry[2];
     juce::AudioBuffer<float> spare;
     fx::Host host;
-    juce::Array<int> keys;                  /* the MIDI keys held, the newest last */
+    struct Keys {                           /* the MIDI keys held, the newest last (a fixed list: juce::Array gives memory back when it shrinks) */
+        int n = 0, k[32] = {};
+        void drop(int note) { int m = 0; for (int i = 0; i < n; i++) if (k[i] != note) k[m++] = k[i]; n = m; }
+        void add(int note) { drop(note); if (n < 32) k[n++] = note; }
+    } keys;
     fx::Clock clock; fx::Rest rest;
     fx::Turn thru, wake;                    /* thru 0: the effect, 1: the delayed input (20 ms between them) */
     bool wakeDry = false, wasBypassed = false;

@@ -78,7 +78,7 @@ def panel(pro):
             r=.178; cx=x+r+.035; link(lathe([(r+.040,-.02),(r+.040,.03),(r+.022,.045),(r+.010,.02)],edge,64),'n',None,(cx,hy,.05)); bpy.ops.mesh.primitive_torus_add(major_radius=r-.018,minor_radius=.024,major_segments=96,minor_segments=16,location=(cx,hy,.085)); bpy.context.object.data.materials.append(neon); [setattr(p,'use_smooth',True) for p in bpy.context.object.data.polygons]
             link(lathe([(r-.055,-.02),(r-.055,.04),(r-.068,.052),(.004,.052)],track,48),'n',None,(cx,hy,.02)); link(lathe([(.034,.0),(.034,.03),(.004,.04)],neon,24),'n',None,(cx,hy,.066)); x+=2*r+.155; continue
         o=text(ch,x,hy,.080,size,'ChakraPetch-Bold',rim2,ext=.028,bev=.009); bb=[v for v in o.bound_box]; y0=min(v[1] for v in bb); y1=max(v[1] for v in bb); o.location.y=hy-(y0+y1)/2; x+=o.dimensions.x+.080
-    text('GRANULAR CLOUD',x+.20,hy-.19,.0545,.185,'ChakraPetch-SemiBold',ink,sp=1.06,ext=.0015)
+    text('GRANULAR CLOUD',x+.20,hy-.165,.0545,.235,'ChakraPetch-SemiBold',ink,sp=1.06,ext=.0015)
     # the wells: a turned dish, the guides in a dark groove
     for x,y,r in ks:
         r0,r1=r*1.27,ring(r); link(lathe([(r1+.080,-.12),(r1+.080,.050),(r1+.068,.064),(r1+.048,.064),(r1+.036,.040),(r1+.030,-.055)],edge,160),'w',None,(x,y,0)); link(lathe([(r1+.034,-.055),(r1+.012,-.058),(r0-.016,-.058),(r0-.024,-.018),(r*1.10,-.020),(r*1.06,-.045),(.004,-.050)],None,160,ms=[track,well]) if False else lathe([(r1+.034,-.058),(r0-.016,-.058),(r0-.030,-.022),(r*1.04,-.024),(.004,-.030)],well,160),'w',None,(x,y,0))

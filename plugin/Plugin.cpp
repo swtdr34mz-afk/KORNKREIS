@@ -95,7 +95,7 @@ struct Cloud : Engine {
     float rnd() { seed = seed * 1664525u + 1013904223u; return (float)(seed >> 8) * (1.0f / 16777216.0f); }
     float bi() { return 2 * rnd() - 1; }
 
-    double tail() const override { return m[2].load() > 0.5f ? std::numeric_limits<double>::infinity() : 12.0; }
+    double tail() const override { return m[2].load() > 0.5f ? std::numeric_limits<double>::infinity() : 30.0; }      /* (measured: 27 s with BLOOM and TIME all the way up) */
     void prepare(double r, int) override
     {
         sr = r; size_t n = 1; while ((double)n < 7.5 * sr) n <<= 1;

@@ -80,7 +80,7 @@ const juce::Image &FxPictures::of(int which, bool pro)
 const juce::Image &FxPictures::knob(int f, int size)
 {
     if (knobs.isNull()) {                           /* (the colours as JPEG, how much they cover beside it) */
-        knobs = fx::resource("knobs_jpg"); const auto a = fx::resource("knobs_alpha_png"); juce::Image::BitmapData d(knobs, juce::Image::BitmapData::readWrite); const juce::Image::BitmapData m(a, juce::Image::BitmapData::readOnly);
+        knobs = juce::SoftwareImageType().convert(fx::resource("knobs_jpg")); const auto a = fx::resource("knobs_alpha_png"); juce::Image::BitmapData d(knobs, juce::Image::BitmapData::readWrite); const juce::Image::BitmapData m(a, juce::Image::BitmapData::readOnly);
         for (int y = 0; y < d.height; y++) for (int x = 0; x < d.width; x++) ((juce::PixelARGB *)d.getPixelPointer(x, y))->multiplyAlpha((int)((const juce::PixelARGB *)m.getPixelPointer(x, y))->getRed() + 1);
     }
     if (sizes.size() > 6) sizes.clear();            /* (a window being pulled: the old sizes are of no use) */
@@ -95,6 +95,9 @@ static inline juce::uint8 lit(int base, int light, float k) { return (juce::uint
 /* ================================================================================ the knob === */
 FxKnob::FxKnob(FxEditor &e, int p, juce::String l, float radius, float ly)
     : index(p), label(std::move(l)), ed(e), prm(e.proc.param(p)), R(radius), labelY(ly) { setTitle(label); setRepaintsOnMouseActivity(false); }
+
+/* (a wheel's move closes its gesture a moment later; gone before that - PRO pressed, window closed - it closes here) */
+FxKnob::~FxKnob() { swtd::gestureEnd(prm); }
 
 void FxKnob::place(float unit, float cx, float cy, float labelW)
 {
@@ -129,9 +132,9 @@ void FxKnob::paint(juce::Graphics &g)
                 const float a = juce::jlimit(0.0f, (float)(n - 1), (std::atan2(dx, -dy) / SWEEP + 1) * 0.5f * (n - 1)); const int i = juce::jmin(n - 2, (int)a); const float f = juce::jlimit(0.0f, 1.0f, (a - (float)i - 0.5f) * 6 + 0.5f), here = rad * reach, in = juce::jlimit(0.0f, 1.0f, juce::jmin(here - R * 1.27f + 0.02f, fx::Layout::ring(R) + 0.02f - here) * 60);
                 /* (a guide is lit or not; the light round it runs out softly) */
                 float wide = 0, sum = 0; for (int j = -2; j <= 3; j++) { const float d = 1 - std::abs(a - (float)(i + j)) / 2.4f; if (d > 0) { wide += d * on[juce::jlimit(0, n - 1, i + j)]; sum += d; } }
-                const float k = (wide / sum + in * (on[i] + f * (on[i + 1] - on[i]) - wide / sum)) * juce::jlimit(0.0f, 1.0f, (1 - rad) * 9);
+                float k = (wide / sum + in * (on[i] + f * (on[i + 1] - on[i]) - wide / sum)) * juce::jlimit(0.0f, 1.0f, (1 - rad) * 9);
                 const auto &p = *(const juce::PixelARGB *)base.getPixelPointer(bx, by), &e = *(const juce::PixelARGB *)li.getPixelPointer(bx, by); const float al = juce::jlimit(0.0f, 1.0f, (1 - rad) * 14);
-                juce::PixelARGB o; o.setARGB(255, lit(p.getRed(), e.getRed(), k), lit(p.getGreen(), e.getGreen(), k), lit(p.getBlue(), e.getBlue(), k)); o.multiplyAlpha(al); *(juce::PixelARGB *)d.getPixelPointer(q, y) = o;
+                juce::PixelARGB o; o.setARGB(255, lit(p.getRed(), e.getRed(), k * k), lit(p.getGreen(), e.getGreen(), k), lit(p.getBlue(), e.getBlue(), k * k)); o.multiplyAlpha(al); *(juce::PixelARGB *)d.getPixelPointer(q, y) = o;
             }
         }
         light = asDrawn(im);
@@ -142,6 +145,14 @@ void FxKnob::paint(juce::Graphics &g)
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     const int want = juce::roundToInt(side * px); if (!ed.pulled() || knobSize == 0) knobSize = want;
     g.drawImage(ed.pics->knob(f, knobSize), juce::Rectangle<float>(side, side).withCentre(c));
+    /* every cap has lived its own life: hair-thin scratches and a polished spot where the thumb goes, turning with it */
+    {
+        juce::Graphics::ScopedSaveState keep(g); const float r = 0.80f * R * u; juce::Path cap; cap.addEllipse(juce::Rectangle<float>(2 * r, 2 * r).withCentre(c)); g.reduceClipRegion(cap);
+        g.addTransform(juce::AffineTransform::rotation(-SWEEP + 2 * SWEEP * (float)f / (FxPictures::FRAMES - 1)).translated(c)); juce::Random q(977 * (index + 3));
+        const float ta = q.nextFloat() * 6.28f, tr = r * (0.35f + 0.3f * q.nextFloat()), ts = r * (0.35f + 0.2f * q.nextFloat()); const juce::Point<float> th(tr * std::cos(ta), tr * std::sin(ta));
+        g.setGradientFill({juce::Colours::white.withAlpha(0.030f + 0.030f * q.nextFloat()), th, juce::Colours::transparentWhite, th.translated(ts, 0), true}); g.fillEllipse(juce::Rectangle<float>(2 * ts, 2 * ts).withCentre(th));
+        for (int i = 0, m = 5 + q.nextInt(5); i < m; i++) { const float a = q.nextFloat() * 6.28f, d = r * (0.15f + 0.78f * std::sqrt(q.nextFloat())), l = r * (0.08f + 0.30f * q.nextFloat()), w = a + 1.2f + 0.8f * q.nextFloat(); const juce::Point<float> s0(d * std::cos(a), d * std::sin(a)); juce::Path p; p.startNewSubPath(s0); p.quadraticTo(s0.x + 0.5f * l * std::cos(w) + 0.06f * l, s0.y + 0.5f * l * std::sin(w), s0.x + l * std::cos(w + 0.2f), s0.y + l * std::sin(w + 0.2f)); g.setColour(juce::Colours::white.withAlpha(0.05f + 0.13f * q.nextFloat())); g.strokePath(p, juce::PathStrokeType(juce::jmax(0.35f, 0.006f * u))); }
+    }
     /* the name, printed; its value while it is in the hand */
     const auto font = fx::Fonts::of(ed.pics->fonts.bold, CAP_H * u); const auto t = showValue ? prm->getCurrentValueAsText() : label;
     textAt(g, font, t, c.x, c.y - labelY * u - 0.8f, (float)getWidth(), juce::Colours::black.withAlpha(0.75f));
@@ -263,7 +274,13 @@ struct FxEditor::Pill : juce::Component {
         const auto r = getLocalBounds().toFloat().reduced(1.5f);
         const bool on = ed.proc.uiPro;
         const float w = r.getHeight() * 0.08f;
-        if (on) { g.setColour(ed.accent); g.fillRoundedRectangle(r, r.getHeight() * 0.5f); }
+        if (on) {       /* a glass key lit from inside: brightest in the middle, deeper at its edge, its light on the rim round it */
+            const float h = r.getHeight(); for (int i = 3; i > 0; i--) { g.setColour(ed.accent.withAlpha(0.10f)); g.fillRoundedRectangle(r.expanded((float)i * 0.45f), h * 0.5f + (float)i * 0.45f); }
+            const auto in = r.reduced(h * 0.09f); juce::ColourGradient l(ed.accent.interpolatedWith(juce::Colours::white, 0.42f), in.getCentreX(), in.getCentreY(), ed.accent.withMultipliedBrightness(0.50f), in.getX() - h * 0.1f, in.getCentreY(), true); l.addColour(0.55, ed.accent);
+            g.setGradientFill(l); g.fillRoundedRectangle(in, in.getHeight() * 0.5f);
+            g.setGradientFill({juce::Colours::black.withAlpha(0.0f), 0, in.getCentreY(), juce::Colours::black.withAlpha(0.30f), 0, in.getBottom(), false}); g.fillRoundedRectangle(in, in.getHeight() * 0.5f);
+            g.setGradientFill({juce::Colours::white.withAlpha(0.45f), 0, in.getY(), juce::Colours::white.withAlpha(0.0f), 0, in.getY() + h * 0.32f, false}); g.fillRoundedRectangle(in.reduced(h * 0.16f, h * 0.05f).withHeight(h * 0.3f), h * 0.15f);
+        }
         juce::ignoreUnused(w);
         textAt(g, fx::Fonts::of(ed.pics->fonts.bold, r.getHeight() * 0.72f), "PRO", r.getCentreX(), r.getCentreY(), r.getWidth(), on ? juce::Colour(0xff0d0d0f) : over ? ed.accent : GREY.brighter(0.15f));
     }
@@ -310,7 +327,7 @@ struct FxEditor::Bulbs : juce::Component {
                     for (int y = 0; y < s; y++) for (int x = 0; x < s; x++) { const float dx = ((float)x + 0.5f - (float)s * 0.5f) / (u * px), dy = ((float)y + 0.5f - (float)s * 0.5f) / (u * px), r = std::hypot(dx, dy); if (r < 2.77f || r > 3.74f) continue; const int bx = x + ox, by = y + oy; if (bx < 0 || by < 0 || bx >= base.width || by >= base.height) continue; const auto &e = *(const juce::PixelARGB *)li.getPixelPointer(bx, by); if (e.getGreen() < 6) continue;
                         float a = std::atan2(-dy, dx) / (2 * fx::PI) * N; if (a < 0) a += N; const int i = (int)a % N; float f = a - std::floor(a); f = f * f * (3 - 2 * f); dots.push_back({x, y, i, f, juce::jlimit(0.0f, 1.0f, juce::jmin((r - 2.77f) * 20, (3.74f - r) * 12))}); }
                 }
-                for (auto &q : dots) { const float on = v[q.i] + q.f * (v[(q.i + 1) % N] - v[q.i]), k = q.k * on * std::sqrt(on); if (k < 0.004f) continue; const auto &p = *(const juce::PixelARGB *)base.getPixelPointer(q.x + ox, q.y + oy), &e = *(const juce::PixelARGB *)li.getPixelPointer(q.x + ox, q.y + oy); ((juce::PixelARGB *)d.getPixelPointer(q.x, q.y))->setARGB(255, lit(p.getRed(), e.getRed(), k), lit(p.getGreen(), e.getGreen(), k), lit(p.getBlue(), e.getBlue(), k)); }
+                for (auto &q : dots) { const float on = v[q.i] + q.f * (v[(q.i + 1) % N] - v[q.i]), k = q.k * on * std::sqrt(on); if (k < 0.004f) continue; const auto &p = *(const juce::PixelARGB *)base.getPixelPointer(q.x + ox, q.y + oy), &e = *(const juce::PixelARGB *)li.getPixelPointer(q.x + ox, q.y + oy); ((juce::PixelARGB *)d.getPixelPointer(q.x, q.y))->setARGB(255, lit(p.getRed(), e.getRed(), k * k), lit(p.getGreen(), e.getGreen(), k), lit(p.getBlue(), e.getBlue(), k * k)); }
             }
             shown = asDrawn(im); fresh = true;
         }
@@ -385,7 +402,9 @@ void FxEditor::Look::drawCornerResizer(juce::Graphics &g, int w, int h, bool ove
 /* =============================================================================== the editor === */
 static std::shared_ptr<FxPictures> pictures(FxProcessor &p)
 {
-    if (!p.uiKeep) p.uiKeep = std::make_shared<FxPictures>();
+    /* one set for all KORNKREISes of a project, gone with the last of them (only the way to it is static, no picture) */
+    static std::weak_ptr<FxPictures> all;
+    if (!p.uiKeep) { auto s = all.lock(); if (!s) all = s = std::make_shared<FxPictures>(); p.uiKeep = s; }
     return std::static_pointer_cast<FxPictures>(p.uiKeep);
 }
 FxEditor::FxEditor(FxProcessor &p)
@@ -430,7 +449,7 @@ FxEditor::~FxEditor() { stopTimer(); knobs.clear(); steps.clear(); setLookAndFee
 
 void FxEditor::buildKnobs()
 {
-    knobs.clear();
+    knobs.clear(); built = proc.uiPro;
     for (auto &k : proc.uiPro ? grid.pro : grid.easy) {
         const auto text = k.big ? juce::String::fromUTF8(proc.spec.bigLabel) : juce::String(proc.spec.params[(size_t)k.param].name).toUpperCase();
         knobs.push_back(std::make_unique<FxKnob>(*this, k.param, text, k.r, k.labelY));
@@ -447,6 +466,7 @@ void FxEditor::setPro(bool on)
 }
 void FxEditor::refresh()
 {
+    if (built != proc.uiPro) { setPro(proc.uiPro); return; }
     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
     for (auto &k : knobs) k->poll(now);
     extras();
@@ -456,6 +476,7 @@ void FxEditor::refresh()
 void FxEditor::timerCallback()
 {
     if (!isShowing()) return;
+    if (built != proc.uiPro) setPro(proc.uiPro);     /* (the host loaded another state while the window is open) */
     if (blurred && !pulled()) { blurred = false; repaint(); }
     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
     const unsigned b = proc.blocks;

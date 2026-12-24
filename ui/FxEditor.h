@@ -26,6 +26,7 @@ class FxKnob : public juce::Component
 {
 public:
     FxKnob(FxEditor &, int param, juce::String label, float radius, float labelY);
+    ~FxKnob() override;
     void paint(juce::Graphics &) override;
     bool hitTest(int, int) override;
     void mouseDown(const juce::MouseEvent &) override;
@@ -93,6 +94,7 @@ public:
     juce::Image back;                       /* bg as the graphics card likes it */
     juce::Image bg, glow;                   /* the panel and its light in this window's pixels (software) */
     float bgScale = 1; bool bgPro = false;
+    bool built = false;                     /* the knobs that stand there now are PRO's */
     void makePanel(float pixels);
     bool pulled() const { return back.isValid() && juce::Time::getMillisecondCounter() - sizedAt < 180; }   /* the corner is being dragged: what there is gets stretched, sharp once it rests */
     juce::uint32 sizedAt = 0; bool blurred = false;
